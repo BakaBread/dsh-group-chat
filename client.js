@@ -165,12 +165,11 @@ window.__ModuleLoader__.load({
 		 * weight without depending on any icon font or emoji glyph.
 		 * @param {object} props - size in px, default 18.
 		 */
-		function FishBubble({ size = 18, mark = false } = {}) {
+		function FishBubble({ size = 18 } = {}) {
 			return h('svg', {
 				width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
 				stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round',
 				'stroke-linejoin': 'round', 'aria-hidden': true,
-				...(mark ? { 'data-gc-mark': 'true' } : {}),
 			},
 				h('path', { d: 'M3.6 6.2A2.6 2.6 0 0 1 6.2 3.6h8.6a2.6 2.6 0 0 1 2.6 2.6v5.2a2.6 2.6 0 0 1-2.6 2.6H9.4l-4.1 3.2a.6.6 0 0 1-1-.47V6.2Z' }),
 				h('path', { d: 'M9.2 8.1c1.1-.9 2.6-.9 3.7.1.5.5.9.9 1.7.9l1.4.1-1.2-.8c.6-.2 1.1-.1 1.6.2-.4 1.6-1.9 2.8-4.1 2.8-2.6 0-4.5-1.4-4.5-3.2', stroke: 'currentColor', 'stroke-width': 1.35 }),
@@ -179,159 +178,7 @@ window.__ModuleLoader__.load({
 
 		/** The icon the sidebar draws for this panel. */
 		function Icon({ size } = {}) {
-			return h(FishBubble, { size: typeof size === 'number' ? size : 18, mark: true })
-		}
-
-		/**
-		 * The sidebar keeps its unpinned panel ids in memory only, so an unpin
-		 * is forgotten on every reload. Mirror that choice into localStorage and
-		 * replay it once per page load; a row that comes back afterwards is the
-		 * user pinning it again, which clears the remembered state.
-		 */
-		const PIN_KEY = 'dsh-group-chat:unpinned'
-		/** Persist one sidebar pin choice on the Host (survives restart), mirrored to localStorage. */
-		async function persistPin(pinned) {
-			try {
-				if (pinned) window.localStorage.removeItem(PIN_KEY)
-				else window.localStorage.setItem(PIN_KEY, '1')
-			} catch { /* ignore */ }
-			try { await post('panel/pin', { id: PANEL_ID, pinned }) } catch { /* host may be restarting */ }
-		}
-
-		/** Read the remembered pin state from the Host first, falling back to localStorage. */
-		async function readRememberedPin() {
-			try {
-				const response = await fetch(`${API}/pins`, { headers: { accept: 'application/json' } })
-				if (response.ok) {
-					const data = await response.json()
-					let unpinned = Array.isArray(data.unpinned) && data.unpinned.includes(PANEL_ID)
-					let local = false
-					try { local = window.localStorage.getItem(PIN_KEY) === '1' } catch { /* ignore */ }
-					if (!unpinned && local) {
-						// Migrate a choice remembered by an older version of this patch.
-						unpinned = true
-						try { await post('panel/pin', { id: PANEL_ID, pinned: false }) } catch { /* ignore */ }
-					}
-					try {
-						if (unpinned) window.localStorage.setItem(PIN_KEY, '1')
-						else window.localStorage.removeItem(PIN_KEY)
-					} catch { /* ignore */ }
-					return unpinned
-				}
-			} catch { /* fall through to localStorage */ }
-			try { return window.localStorage.getItem(PIN_KEY) === '1' } catch { return false }
-		}
-
-		/**
-		 * DSH's sidebar keeps unpinned panel ids in memory only (createPanelPins),
-		 * so a restart loses the choice. We persist it on the Host (`state.json`
-		 * → `unpinnedPanels`) and, on every boot, replay the unpin once: the
-		 * shell renders the row, we click its unpin button, and the shell moves
-		 * the row into the "更多" menu itself.
-		 *
-		 * Re-pinning is recognised by the pin button inside the 更多 menu
-		 * (`aria-label` starts with "固定"/"Pin"): clicking it clears the memory
-		 * and lets the row stay in the sidebar.
-		 */
-		function installPinMemory() {
-			// `replayed` guards against replaying more than once per page load.
-			let replayed = false
-			// `pending` is true from the moment we know the row should be unpinned
-			// until we have successfully clicked its unpin button.
-			let pending = false
-			let disposed = false
-			// True only while we ourselves click the unpin button; the capture-phase
-			// click listener must not mistake that for the user's own unpin.
-			let replaying = false
-
-			const childButtons = node => Array.from(node.children).filter(child => child.tagName === 'BUTTON')
-
-			/** The sidebar row wrapper for our panel (holds label button + unpin button). */
-			const ourEntry = () => {
-				const marks = document.querySelectorAll('svg[data-gc-mark="true"]')
-				for (const svg of marks) {
-					const button = svg.closest('button')
-					if (button === null) continue
-					// The same icon also renders inside the More menu; only the sidebar
-					// row has the panelRow class and lives inside a <nav>.
-					if (!String(button.className || '').includes('panelRow')) continue
-					if (button.closest('nav') === null) continue
-					const entry = button.parentElement
-					if (entry === null) continue
-					if (childButtons(entry).length >= 2) return entry
-				}
-				return null
-			}
-
-			const unpinButton = entry => {
-				for (const button of childButtons(entry)) {
-					if (String(button.className || '').includes('panelUnpin')) return button
-				}
-				return null
-			}
-
-			/** Click the unpin button when the shell has rendered the row. */
-			const sync = () => {
-				if (disposed) return
-				if (!pending) return
-				const entry = ourEntry()
-				if (entry === null) return
-				const button = unpinButton(entry)
-				if (button === null) return
-				pending = false
-				replaying = true
-				try { button.click() } finally { replaying = false }
-			}
-
-			/** Track the user's own pin / unpin clicks (not our replay click). */
-			const onClick = event => {
-				if (replaying) return
-				const target = event.target instanceof Element ? event.target : null
-				if (target === null) return
-				const button = target.closest('button')
-				if (button === null) return
-				// 1) The user clicked the hover "从左侧栏取消固定" button on our row.
-				const entry = ourEntry()
-				if (entry !== null) {
-					const unpin = unpinButton(entry)
-					if (unpin !== null && button === unpin) {
-						pending = false
-						void persistPin(false)
-						return
-					}
-				}
-				// 2) The user clicked the pin button inside the More menu on our row.
-				const label = String(button.getAttribute('aria-label') || '')
-				// zh: 将群聊固定到侧边栏 / en: Pin 群聊 to the sidebar / ja: 群聊をサイドバーに固定 …
-				const looksLikePin = /固定|ピン|钉|Pin|Fijar|Anclar|Épingler|Anheften|Fixa/i.test(label)
-				if (!looksLikePin) return
-				// The pin button sits in the same row wrapper as our panel icon.
-				const row = button.parentElement?.parentElement ?? button.parentElement
-				if (row === null || row === undefined) return
-				const icon = row.querySelector('svg[data-gc-mark="true"]')
-				if (icon !== null && icon !== undefined) {
-					pending = false
-					void persistPin(true)
-				}
-			}
-
-			const observer = new MutationObserver(sync)
-			observer.observe(document.body, { childList: true, subtree: true })
-			document.addEventListener('click', onClick, true)
-
-			// Ask the Host what the user chose last time, then replay once.
-			void readRememberedPin().then(unpinned => {
-				if (disposed || !unpinned || replayed) return
-				pending = true
-				replayed = true
-				sync()
-			})
-
-			return () => {
-				disposed = true
-				observer.disconnect()
-				document.removeEventListener('click', onClick, true)
-			}
+			return h(FishBubble, { size: typeof size === 'number' ? size : 18 })
 		}
 
 		/**
@@ -502,7 +349,7 @@ window.__ModuleLoader__.load({
 
 			return h('div', { className: 'gc-root' },
 				h('div', { className: 'gc-head' },
-					h('span', { className: 'gc-headicon' }, h(FishBubble, { size: 22, mark: true })),
+					h('span', { className: 'gc-headicon' }, h(FishBubble, { size: 22 })),
 					h('span', { className: 'gc-headtitle' }, '群聊')),
 				h('div', { className: 'gc-bar' },
 					h('div', { className: 'gc-tabsbox' },
@@ -771,7 +618,6 @@ window.__ModuleLoader__.load({
 				Icon))
 
 			ctx.effect(() => () => style.remove())
-			ctx.effect(() => installPinMemory())
 		}
 
 		exports.name = 'group-chat'
