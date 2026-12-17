@@ -1,0 +1,53 @@
+{
+  "name": "@local/dsh-group-chat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DeepSeek Harness（DSH）群聊面板：成员是真正的 DSH 会话，各有自己的工作区、记忆与工具；按点选顺序与可调节奏轮流发言。",
+  "license": "MIT",
+  "author": "BakaBread",
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "cordis",
+    "plugin",
+    "group-chat",
+    "multi-agent",
+    "cross-session"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BakaBread/dsh-group-chat.git"
+  },
+  "homepage": "https://github.com/BakaBread/dsh-group-chat#readme",
+  "bugs": {
+    "url": "https://github.com/BakaBread/dsh-group-chat/issues"
+  },
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/*.js",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  }
+}
