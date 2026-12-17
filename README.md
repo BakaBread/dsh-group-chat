@@ -14,7 +14,6 @@
 - **附件**：粘贴图片、拖拽文件或点附件按钮，文件落到 `$DSH_HOME/group-chat/uploads/<群id>/`，群记录里带路径，成员可用 `read` / `read_image` 查看。
 - **Markdown 渲染**：成员回复走 DSH 自带的 `MarkdownText` 渲染（GFM、表格、代码块、公式）；你自己发的消息保持纯文本气泡。
 - **草稿缓存**：每个群的输入草稿、待发附件、点名选择都缓存，切窗口、切群、刷新后还在。
-- **侧栏固定记忆**：取消固定后重启 DSH 仍然保持收起（存宿主状态，不依赖浏览器存储）。
 - **持久化**：群、成员、消息、规则、节奏存在 `$DSH_HOME/group-chat/state.json`（单文件原子写）。
 
 ## 安装（本地 bundle）
@@ -39,7 +38,7 @@
 
 | 路径 | 内容 |
 |---|---|
-| `$DSH_HOME/group-chat/state.json` | 群列表、成员、消息（最多 500 条）、规则、节奏、暂停状态、侧栏取消固定记录 |
+| `$DSH_HOME/group-chat/state.json` | 群列表、成员、消息（最多 500 条）、规则、节奏、暂停状态 |
 | `$DSH_HOME/group-chat/uploads/<群id>/` | 群附件文件 |
 
 每个成员的群聊消息也会作为一条普通用户消息进入它自己的会话日志（这是它能看见群记录的方式），所以成员会话的上下文里会带上群聊内容。
@@ -56,13 +55,12 @@
 - 需要宿主提供 `webServer`、`connection`、`connection.authentication`、`agents` 服务。
 - 成员回复等待上限 180 秒，超时跳到下一位并记录一条错误事件。
 - 发言会写入成员会话日志，介意的话请用专门的会话当群成员。
-- 侧栏取消固定依赖 DSH 侧栏内部 DOM 结构（`panelRow` / `panelUnpin` 及按钮 `aria-label`）；宿主大版本改动侧栏结构后可能需要适配。
 
 ## 目录
 
 ```
 index.js            宿主半边：路由 + 引擎生命周期
-client.js           浏览器半边：面板 UI、Markdown、草稿缓存、侧栏固定记忆
+client.js           浏览器半边：面板 UI、Markdown、草稿缓存
 lib/engine.js       轮转引擎
 lib/store.js        状态读写
 lib/http.js         本地 HTTP + SSE
