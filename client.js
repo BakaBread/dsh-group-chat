@@ -285,7 +285,12 @@ window.__ModuleLoader__.load({
 				const refresh = () => setSessions(readSessions())
 				refresh()
 				const unsubscribe = list.subscribe(refresh)
-				return unsubscribe
+				const workspaces = clientWorkspaces()
+				const unsubscribeWorkspaces = workspaces === undefined ? undefined : workspaces.subscribe(refresh)
+				return () => {
+					unsubscribe()
+					if (unsubscribeWorkspaces !== undefined) unsubscribeWorkspaces()
+				}
 			}, [])
 
 			React.useEffect(() => {
@@ -585,12 +590,27 @@ window.__ModuleLoader__.load({
 			return clientCtx === undefined ? undefined : clientCtx.sessions?.list
 		}
 
-		/** Every open conversation a member can be picked from. */
+		/** The client-side workspace list, when the shell exposes one. */
+		function clientWorkspaces() {
+			return clientCtx === undefined ? undefined : clientCtx.workspaces?.list
+		}
+
+		/** Session ids the user has archived; they stay out of the member picker. */
+		function archivedIds() {
+			const list = clientWorkspaces()
+			if (list === undefined) return new Set()
+			const ids = list.getSnapshot()?.archivedSessionIds
+			return new Set(Array.isArray(ids) ? ids.map(String) : [])
+		}
+
+		/** Every non-archived conversation a member can be picked from. */
 		function readSessions() {
 			const list = clientSessions()
 			if (list === undefined) return []
 			const byId = list.getSnapshot()?.byId ?? {}
+			const archived = archivedIds()
 			return Object.keys(byId)
+				.filter(id => !archived.has(String(id)))
 				.map(id => ({ id, title: sessionTitle(id) }))
 				.filter(row => row.title.length > 0)
 				.sort((a, b) => a.title.localeCompare(b.title))
@@ -621,7 +641,7 @@ window.__ModuleLoader__.load({
 		}
 
 		exports.name = 'group-chat'
-		exports.inject = ['slots', 'sessions']
+		exports.inject = ['slots', 'sessions', 'workspaces']
 		exports.apply = apply
 		return module.exports
 	},
