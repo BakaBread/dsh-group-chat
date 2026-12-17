@@ -603,14 +603,36 @@ window.__ModuleLoader__.load({
 			return new Set(Array.isArray(ids) ? ids.map(String) : [])
 		}
 
-		/** Every non-archived conversation a member can be picked from. */
+		/**
+		 * The sessions a picker entry may point at: only the rows the sidebar
+		 * itself would show as ordinary conversations. Mirrors DSH's
+		 * `sessionVisible`: skip archived rows, subagent/side children, and
+		 * blank placeholders (empty shells that were never used).
+		 */
+		function pickableIds() {
+			const list = clientSessions()
+			if (list === undefined) return []
+			const snapshot = list.getSnapshot() ?? {}
+			const byId = snapshot.byId ?? {}
+			const archived = archivedIds()
+			const ids = Array.isArray(snapshot.ids) && snapshot.ids.length > 0 ? snapshot.ids : Object.keys(byId)
+			return ids
+				.map(String)
+				.filter(id => {
+					const row = byId[id]
+					if (row === undefined) return false
+					if (row.blank === true) return false
+					if (row.origin === 'subagent' || row.origin === 'side') return false
+					if (archived.has(id)) return false
+					return true
+				})
+		}
+
+		/** Every ordinary conversation a member can be picked from. */
 		function readSessions() {
 			const list = clientSessions()
 			if (list === undefined) return []
-			const byId = list.getSnapshot()?.byId ?? {}
-			const archived = archivedIds()
-			return Object.keys(byId)
-				.filter(id => !archived.has(String(id)))
+			return pickableIds()
 				.map(id => ({ id, title: sessionTitle(id) }))
 				.filter(row => row.title.length > 0)
 				.sort((a, b) => a.title.localeCompare(b.title))
